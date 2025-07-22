@@ -101,6 +101,8 @@ extern uint64 sys_unlink(void);
 extern uint64 sys_link(void);
 extern uint64 sys_mkdir(void);
 extern uint64 sys_close(void);
+extern uint64 sys_trace(void);
+extern uint64 sys_sysinfo(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -126,7 +128,38 @@ static uint64 (*syscalls[])(void) = {
 [SYS_link]    sys_link,
 [SYS_mkdir]   sys_mkdir,
 [SYS_close]   sys_close,
+[SYS_sysinfo] sys_sysinfo,
+[SYS_trace]   sys_trace,
 };
+
+const char* syscall_name(int num) {
+  switch(num){
+    case SYS_fork: return "fork";
+    case SYS_exit: return "wait";
+    case SYS_wait: return "wait";
+    case SYS_pipe: return "pipe";
+    case SYS_read: return "read";
+    case SYS_kill: return "kill";
+    case SYS_exec: return "exec";
+    case SYS_fstat: return "fstat";
+    case SYS_chdir: return "chdir";
+    case SYS_dup: return "dup";
+    case SYS_getpid: return "getpid";
+    case SYS_sbrk: return "sbrk";
+    case SYS_sleep: return "sleep";
+    case SYS_uptime: return "uptime";
+    case SYS_open: return "open";
+    case SYS_write: return "write";
+    case SYS_mknod: return "mknod";
+    case SYS_unlink: return "unlink";
+    case SYS_link: return "link";
+    case SYS_mkdir: return "mkdir";
+    case SYS_close: return "close";
+    case SYS_sysinfo: return "sysinfo";
+    case SYS_trace: return "trace";
+    default: return "unknown";
+  }
+}
 
 void
 syscall(void)
@@ -139,6 +172,9 @@ syscall(void)
     // Use num to lookup the system call function for num, call it,
     // and store its return value in p->trapframe->a0
     p->trapframe->a0 = syscalls[num]();
+    if(p->mask&(1<<num)){
+      printf("%d: syscall %s -> %d\n", (int)p->pid, syscall_name(num), (int)p->trapframe->a0);
+    }
   } else {
     printf("%d %s: unknown sys call %d\n",
             p->pid, p->name, num);

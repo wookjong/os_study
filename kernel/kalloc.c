@@ -8,6 +8,7 @@
 #include "spinlock.h"
 #include "riscv.h"
 #include "defs.h"
+#include "sysinfo.h"
 
 void freerange(void *pa_start, void *pa_end);
 
@@ -79,4 +80,17 @@ kalloc(void)
   if(r)
     memset((char*)r, 5, PGSIZE); // fill with junk
   return (void*)r;
+}
+
+uint64
+get_freemem(void)
+{
+  struct run *p = kmem.freelist;
+  uint64 nfree = 0;
+  while(p != 0){
+    nfree++;
+    p = p->next;
+  }
+  nfree *= PGSIZE;
+  return nfree;
 }
