@@ -74,7 +74,27 @@ sys_sleep(void)
 int
 sys_pgaccess(void)
 {
-  // lab pgtbl: your code here.
+  uint64 start_va;
+  uint64 va;
+  uint64 addr;
+  int num_page;
+  uint abit = 0;
+  acquire(&tickslock);
+  pagetable_t pagetable = myproc()->pagetable;
+  argaddr(0, &start_va);
+  argint(1, &num_page);
+  argaddr(2, &addr);
+
+  for(int i = 0; i < num_page; i++){
+    va = start_va + i*PGSIZE;
+    pte_t* pte = walk(pagetable, va, 0);
+    if(pte&&(*pte & PTE_A)){
+      *pte &= ~PTE_A; 
+      abit+=((uint)1 << i);
+    }
+  }
+  copyout(pagetable, addr, (char *)&abit, sizeof(abit));
+  release(&tickslock);
   return 0;
 }
 #endif
