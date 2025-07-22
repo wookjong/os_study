@@ -133,3 +133,22 @@ printfinit(void)
   initlock(&pr.lock, "pr");
   pr.locking = 1;
 }
+
+void 
+backtrace(void)
+{
+  acquire(&tickslock);
+  uint64 fp = r_fp();
+  uint64 ra;
+  uint64 bottom = PGROUNDDOWN(fp) + PGSIZE;
+  printf("Backtrace:\n");
+  while(fp < bottom) {
+    // Print the return address and frame pointer.
+    ra = *((uint64 *)(fp - 8));
+    printf("%p\n", ra);
+
+    fp = *((uint64 *)(fp - 16));
+    printf("pa: %p\n", fp);
+  }
+  release(&tickslock);
+}
