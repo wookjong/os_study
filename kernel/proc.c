@@ -125,6 +125,15 @@ found:
   p->pid = allocpid();
   p->state = USED;
 
+  p->ticks_count = 0;
+  p->in_handler = 0;
+
+  if((p->trapframe_intr = (struct trapframe *)kalloc()) == 0){
+    freeproc(p);
+    release(&p->lock);
+    return 0;
+  }
+
   // Allocate a trapframe page.
   if((p->trapframe = (struct trapframe *)kalloc()) == 0){
     freeproc(p);

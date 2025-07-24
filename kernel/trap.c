@@ -70,16 +70,32 @@ usertrap(void)
   } else {
     printf("usertrap(): unexpected scause %p pid=%d\n", r_scause(), p->pid);
     printf("            sepc=%p stval=%p\n", r_sepc(), r_stval());
-    setkilled(p);
+    setkilled(p); 
   }
 
   if(killed(p))
     exit(-1);
 
   // give up the CPU if this is a timer interrupt.
-  if(which_dev == 2)
-    yield();
-
+  if(which_dev == 2){
+    if(p->period && !p->in_handler){
+      p->ticks_count += 1;
+      if(p->ticks_count == p->period){
+        p->in_handler = 1;
+        memmove(p->trapframe_intr, p->trapframe, sizeof(struct trapframe));
+        //p->registers_intr[0] = r_satp();
+        //p->registers_intr[1] = r_tp();
+        //p->registers_intr[2] = r_sstatus();
+        p->trapframe->epc = p->handler;
+      }
+      else{
+        yield();
+      }
+    }
+    else{
+      yield();
+    }
+  }
   usertrapret();
 }
 

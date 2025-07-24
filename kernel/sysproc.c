@@ -92,3 +92,41 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+uint64
+sys_sigalarm(void)
+{
+  struct proc *p = myproc();
+  uint64 handler;
+  int period;
+  
+  acquire(&tickslock);
+  argint(0, &period);
+  argaddr(1, &handler);
+  if( period > 0) {
+    p->period = period;
+    p->handler = handler;
+  }
+  else{
+    p->period = 0;
+    p->handler = 0;
+    p->ticks_count = 0;
+    p->in_handler = 0;
+  }
+  release(&tickslock);
+  return 0;
+}
+
+uint64
+sys_sigreturn(void){
+  struct proc *p =myproc();
+  acquire(&tickslock);
+  memmove(p->trapframe, p->trapframe_intr, sizeof(struct trapframe));
+  //w_satp(p->registers_intr[0]);
+  //w_tp(p->registers_intr[1]);
+  //w_sstatus(p->registers_intr[2]);
+  p->ticks_count = 0;
+  p->in_handler = 0;
+  release(&tickslock);
+  return (p->trapframe->a0);
+}

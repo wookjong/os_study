@@ -148,7 +148,6 @@ backtrace(void)
     printf("%p\n", ra);
 
     fp = *((uint64 *)(fp - 16));
-    printf("pa: %p\n", fp);
   }
   release(&tickslock);
 }
