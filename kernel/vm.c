@@ -15,6 +15,8 @@ extern char etext[];  // kernel.ld sets this to end of kernel code.
 
 extern char trampoline[]; // trampoline.S
 
+extern int  ref[];
+
 // Make a direct-map page table for the kernel.
 pagetable_t
 kvmmake(void)
@@ -185,7 +187,7 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
       panic("uvmunmap: not a leaf");
     if(do_free){
       uint64 pa = PTE2PA(*pte);
-      kfree((void*)pa);
+      kunref((void*)pa);
     }
     *pte = 0;
   }
@@ -315,14 +317,30 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
       panic("uvmcopy: pte should exist");
     if((*pte & PTE_V) == 0)
       panic("uvmcopy: page not present");
-    pa = PTE2PA(*pte);
-    flags = PTE_FLAGS(*pte);
-    if((mem = kalloc()) == 0)
-      goto err;
-    memmove(mem, (char*)pa, PGSIZE);
-    if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){
-      kfree(mem);
-      goto err;
+    //user mode
+    
+    if(*pte & PTE_U){
+      if((*pte & PTE_W))
+        *pte = (*pte | PTE_C) & (~PTE_W);
+      *pte = *pte | PTE_R;
+      pa = PTE2PA(*pte);
+      flags = PTE_FLAGS(*pte);
+      if(mappages(new, i, PGSIZE, pa, flags) != 0)
+        goto err;
+      kgetref((void *)pa);
+    }
+      
+    // not usermode
+    else{
+      if((mem = kalloc()) == 0)
+        goto err;
+      pa = PTE2PA(*pte);
+      flags = PTE_FLAGS(*pte);
+      memmove(mem, (char*)pa, PGSIZE);
+      if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){
+        kfree(mem);
+        goto err;
+      }
     }
   }
   return 0;
@@ -352,12 +370,49 @@ int
 copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
 {
   uint64 n, va0, pa0;
+  pte_t *pte;
+  struct proc *p;
+  uint flags;
+  char* mem;
+
+  p =myproc();
 
   while(len > 0){
     va0 = PGROUNDDOWN(dstva);
-    pa0 = walkaddr(pagetable, va0);
-    if(pa0 == 0)
+    //check va
+    if(va0 >= MAXVA)
       return -1;
+    pte = walk(pagetable, va0, 0);
+    if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0)
+      return -1;
+  
+    // PTE_W: 0----------
+    if((*pte & PTE_W) == 0){
+      //no COW
+      if((*pte & PTE_C) == 0){
+        setkilled(p);
+        return -1;
+      }
+
+      flags = PTE_FLAGS(*pte);
+      uint64 old_pa = PTE2PA(*pte);
+
+      //COW
+      if((mem = kalloc())==0){
+        setkilled(p);
+        return -1;
+      }
+
+      memmove(mem, (char*)old_pa, PGSIZE);
+      kunref((void*)old_pa);
+      *pte = PA2PTE((uint64)mem) | (flags & ~PTE_C) | PTE_W | PTE_V;
+    }
+    //---------------
+    
+
+    pa0 = PTE2PA(*pte);
+
+    pa0 = walkaddr(pagetable, va0);
     n = PGSIZE - (dstva - va0);
     if(n > len)
       n = len;

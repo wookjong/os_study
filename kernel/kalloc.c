@@ -23,6 +23,9 @@ struct {
   struct run *freelist;
 } kmem;
 
+int ref[(uint64)(PHYSTOP - KERNBASE) / PGSIZE] = {0};
+
+
 void
 kinit()
 {
@@ -53,12 +56,34 @@ kfree(void *pa)
 
   // Fill with junk to catch dangling refs.
   memset(pa, 1, PGSIZE);
-
   r = (struct run*)pa;
-
   acquire(&kmem.lock);
   r->next = kmem.freelist;
   kmem.freelist = r;
+  release(&kmem.lock);
+}
+
+void
+kunref(void *pa)
+{
+  if(((uint64)pa % PGSIZE) != 0 || (char*)pa < end || (uint64)pa >= PHYSTOP || ref[((uint64)pa - KERNBASE)/PGSIZE] == 0)
+    panic("unref");
+  acquire(&kmem.lock);
+  ref[((uint64)pa - KERNBASE)/PGSIZE] -= 1;
+  if(ref[((uint64)pa - KERNBASE)/PGSIZE] == 0){
+    release(&kmem.lock);
+    kfree((void*) pa);
+  }
+  else{
+    release(&kmem.lock);
+  }
+}
+
+void
+kgetref(void *pa)
+{
+  acquire(&kmem.lock);
+  ref[((uint64)pa - KERNBASE)/PGSIZE]++;
   release(&kmem.lock);
 }
 
@@ -72,11 +97,15 @@ kalloc(void)
 
   acquire(&kmem.lock);
   r = kmem.freelist;
-  if(r)
+  if(r){
     kmem.freelist = r->next;
+    ref[(uint64)((char*)r-KERNBASE)/PGSIZE] = 1;
+  }
   release(&kmem.lock);
 
-  if(r)
+  if(r){
     memset((char*)r, 5, PGSIZE); // fill with junk
+  }
+
   return (void*)r;
 }

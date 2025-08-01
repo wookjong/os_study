@@ -145,3 +145,48 @@ syscall(void)
     p->trapframe->a0 = -1;
   }
 }
+
+void 
+pgfault_handler(void)
+{
+    pte_t *pte;
+    struct proc *p;
+    uint64 pa, va0, va;
+    uint flags;
+    char* mem;
+
+    p = myproc();
+    va = r_stval();
+    va0 = PGROUNDDOWN(va);
+
+    if(va0 >= MAXVA || va == 0){
+      setkilled(p);
+      return ;
+    }
+
+    pte = walk(p->pagetable, va, 0);
+
+    if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_C) == 0){
+      setkilled(p);
+      return ;
+    }
+
+    pa = PTE2PA(*pte);
+    flags = PTE_FLAGS(*pte);
+
+    if((mem = kalloc())==0){
+        setkilled(p);
+        return ;
+    } 
+
+        memmove(mem, (char*)pa, PGSIZE);
+    kunref((void *) pa);
+
+    flags = (flags | PTE_W) & (~PTE_C);
+    *pte = 0;
+    if((mappages(p->pagetable, va0, PGSIZE, (uint64)mem, flags)) != 0){
+        kfree(mem);
+        setkilled(p);
+        return ;
+    }
+}
