@@ -12,6 +12,7 @@
 
 
 struct thread {
+  uint64      regs[14];
   char       stack[STACK_SIZE]; /* the thread's stack */
   int        state;             /* FREE, RUNNING, RUNNABLE */
 };
@@ -62,7 +63,10 @@ thread_schedule(void)
      * Invoke thread_switch to switch from t to next_thread:
      * thread_switch(??, ??);
      */
+    thread_switch((uint64)t->regs, (uint64)current_thread->regs);
+    
   } else
+
     next_thread = 0;
 }
 
@@ -71,11 +75,14 @@ thread_create(void (*func)())
 {
   struct thread *t;
 
+
   for (t = all_thread; t < all_thread + MAX_THREAD; t++) {
     if (t->state == FREE) break;
   }
   t->state = RUNNABLE;
-  // YOUR CODE HERE
+  memset(t->regs, 0, sizeof(t->regs));
+  t->regs[0] = (uint64)(t->stack + STACK_SIZE);
+  t->regs[13] = (uint64)func;
 }
 
 void 
